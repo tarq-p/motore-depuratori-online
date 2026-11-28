@@ -47,6 +47,9 @@
 
   <div id="risultati" style="margin-top:22px">
   <div id="legenda" class="small" style="margin:0 0 8px">Sono in ordine di tipo, come hai chiesto (prima i ristoranti, poi le pizzerie, i bar...), e dentro ogni tipo per punteggio. Il punteggio dice da chi partire: è una stima, non una garanzia.</div>
+  <div id="listabar" class="listabar"><span><b>La mia lista</b> <span id="listacount">0</span> <span class="novita">Novità</span></span>
+    <button class="ghost" id="listamostra" type="button">Mostra solo la lista</button>
+    <button class="ghost" id="listavuota" type="button">Svuota</button></div>
   <div class="bar" id="barra">
     <div class="l"><div id="count"></div></div>
     <button class="ghost" id="bfiltra" aria-expanded="false" aria-controls="filtri" style="display:inline-flex;gap:6px;align-items:center"><svg class="ic" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Filtra</button>
@@ -54,6 +57,7 @@
   <div id="nascosti" class="small" style="display:none;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px"><span id="nasctxt"></span><label style="flex-direction:row;font-weight:600;font-size:13px;gap:6px;align-items:center"><input type="checkbox" id="fnasc"> mostrali</label></div>
   <div id="filtri" hidden>
     <div class="filters">
+      <label>Stato nella mia lista<select id="fstato"><option value="">Tutti</option><option value="nuovo">Senza stato (da lavorare)</option><option value="lista">Solo quelli nella mia lista</option><option value="da">Da contattare</option><option value="co">Contattato</option><option value="tr">In trattativa</option><option value="cl">Già cliente</option><option value="no">Non interessa</option></select></label>
       <label>Cerca nel nome<input id="q" placeholder="nome o via"></label>
       <label>Tipo di attività<select id="ftype"></select></label>
       <label>Come contattarli<select id="fcontact"><option value="">Tutti (WhatsApp, email o telefono)</option><option value="0">Solo con WhatsApp</option><option value="1">Con WhatsApp o email</option></select></label>
@@ -437,10 +441,26 @@ function pocoAffidabile(l){ return l.stato!=='a' && l.aff!=null && l.aff<50; }
 
 // ---- elenco
 function nascosto(l){ if(pocoAffidabile(l)) return 'dati'; return ''; }
+// ---- lista di lavoro: stato e nota per ogni scheda, salvati nel browser (nessuna esportazione)
+const STATI = {da:'Da contattare', co:'Contattato', tr:'In trattativa', cl:'Già cliente', no:'Non interessa'};
+let lista = (()=>{ const v=load('depuratori_lista',{}), o={}; if(v&&typeof v==='object'&&!Array.isArray(v)) for(const [k,x] of Object.entries(v)) if(x&&typeof x==='object'&&Object.prototype.hasOwnProperty.call(STATI,x.s)) o[k]={s:x.s, n:String(x.n||'').slice(0,600), t:String(x.t||'').slice(0,10)}; return o; })();
+let SOLO_LISTA=false;
+const salvaLista = () => save('depuratori_lista', lista);
+function impostaStato(id, stato){
+  if(!stato) delete lista[id]; else lista[id]={...(lista[id]||{n:''}), s:stato, t:new Date().toISOString().slice(0,10)};
+  salvaLista(); aggiornaListaBar();
+}
+function aggiornaListaBar(){ $('listacount').textContent=Object.keys(lista).length; $('listamostra').textContent=SOLO_LISTA?'Torna ai risultati':'Mostra solo la lista'; }
+function passaLista(l){ const f=SOLO_LISTA?'lista':$('fstato').value; if(!f) return true; return f==='nuovo' ? !lista[l.id] : f==='lista' ? !!lista[l.id] : (lista[l.id]||{}).s===f; }
+function controlliLista(id){ const x=lista[id]||{};
+  return `<div class="sub lavoro"><select class="stato" data-stato="${esc(id)}" aria-label="Stato nella mia lista"><option value="">Stato…</option>${Object.entries(STATI).map(([k,v])=>`<option value="${k}"${k===x.s?' selected':''}>${v}</option>`).join('')}</select>
+    <button class="lnk" type="button" data-nota="${esc(id)}">${x.n?'Nota ✎':'Aggiungi una nota'}</button></div>
+    <textarea class="notatxt" data-notatesto="${esc(id)}" placeholder="Nota (chi hai sentito, cosa ha detto...)" ${x.n?'':'hidden'}>${esc(x.n||'')}</textarea>`; }
+
 function filtered(){
   const q=$('q').value.toLowerCase(), t=$('ftype').value, c=$('fcontact').value, ord=$('fordine').value, tutti=$('fnasc').checked, noGia=$('fgia').checked, dieci=$('fdieci').checked;
   return Object.values(leads).filter(l=>(tutti||!nascosto(l)) && (!q||(l.nome+' '+l.addr).toLowerCase().includes(q)) && (!t||l.type===t) && (c===''||canale(l)<=+c) && (!noGia||!leadScore(l).gia)
-      && (!dieci||l.type!=='azienda'||leadScore(l).dieci))
+      && (!dieci||l.type!=='azienda'||leadScore(l).dieci) && passaLista(l))
     .sort((a,b)=>{
       const sa=leadScore(a).lead, sb=leadScore(b).lead;
       if(ord==='canale') return canale(a)-canale(b) || sb-sa || a.km-b.km;
@@ -459,7 +479,7 @@ function card(l){
     ls.gia?`<span class="prio gia" title="Lo dice il suo sito">${(locInfo[l.id]&&(locInfo[l.id].concorrenti||[]).length)?'Nomina '+esc(locInfo[l.id].concorrenti.map(x=>x.replace(/\b\w/g,c=>c.toUpperCase())).join(', ')):'Parla di acqua filtrata'}</span>`:'',
     ls.catena?'<span class="prio prod">Più sedi</span>':'', ls.stagione?'<span class="prio stag">Stagionale: febbraio-aprile</span>':'',
     l.type==='azienda' && ls.dimNota ? `<span class="prio stag" title="Lo dice il suo sito">${esc(locInfo[l.id].dipendenti)} dipendenti</span>` : ''].join('');
-  return `<article class="lead" data-lid="${esc(l.id)}">
+  return `<article class="lead${(lista[l.id]||{}).s?' st-'+lista[l.id].s:''}" data-lid="${esc(l.id)}">
     <div class="score ${ls.classe}" title="Punteggio da 0 a 100: da chi partire. È una stima, non una garanzia">${ls.lead}</div>
     <div>
       <div class="name">${esc(l.nome)}${badge}</div>
@@ -476,6 +496,7 @@ function card(l){
         ${l.type==='azienda'?`<a class="lnk" target="_blank" rel="noopener noreferrer" href="https://www.google.com/search?q=${encodeURIComponent('site:ufficiocamerale.it '+l.nome)}" title="La scheda su ufficiocamerale.it riporta i dipendenti (gratis)">Quanti dipendenti?</a>`:''}
         ${web&&!locInfo[l.id]?`<button class="lnk" data-leggi="${esc(l.id)}">Leggi il suo sito</button>`:''}
       </div>
+      ${controlliLista(l.id)}
     </div>
   </article>`;
 }
@@ -507,12 +528,22 @@ function render(){
   $('rows').innerHTML=RIGHE.map(card).join('');
 }
 $('bfiltra').addEventListener('click',()=>{ const f=$('filtri'); f.hidden=!f.hidden; $('bfiltra').setAttribute('aria-expanded',String(!f.hidden)); });
-['q','ftype','fcontact','fordine','fnasc','fgia','fdieci'].forEach(id=>$(id).addEventListener('input',()=>{ MOSTRA=30; render(); }));
+['q','ftype','fcontact','fordine','fnasc','fgia','fdieci','fstato'].forEach(id=>$(id).addEventListener('input',()=>{ MOSTRA=30; render(); }));
 $('altri').addEventListener('click',e=>{ if(e.target.id==='piu'){ MOSTRA+=30; render(); } });
+$('rows').addEventListener('change',e=>{ const t=e.target;
+  if(t.matches('[data-stato]')){ impostaStato(t.dataset.stato, t.value); const a=t.closest('article'); if(a) a.className='lead'+(t.value?' st-'+t.value:''); if($('fstato').value||SOLO_LISTA) render(); }
+  else if(t.matches('[data-notatesto]')){ const id=t.dataset.notatesto;
+    if(!lista[id]){ lista[id]={s:'da', n:'', t:new Date().toISOString().slice(0,10)}; const sel=t.closest('article').querySelector('[data-stato]'); if(sel) sel.value='da'; t.closest('article').classList.add('st-da'); }
+    lista[id].n=t.value.slice(0,600); salvaLista(); aggiornaListaBar(); }
+});
+$('rows').addEventListener('click',e=>{ const n=e.target.closest('[data-nota]'); if(n){ const t=n.closest('article').querySelector('[data-notatesto]'); t.hidden=!t.hidden; if(!t.hidden) t.focus(); } });
+$('listamostra').onclick=()=>{ SOLO_LISTA=!SOLO_LISTA; MOSTRA=30; aggiornaListaBar(); render(); };
+$('listavuota').onclick=()=>{ if(Object.keys(lista).length && confirm('Svuoto tutta la lista di lavoro?')){ lista={}; salvaLista(); SOLO_LISTA=false; aggiornaListaBar(); render(); } };
 $('rows').addEventListener('click',e=>{
   const b=e.target.closest('[data-leggi]'); if(b) return leggiSitoLocale(b.dataset.leggi,b);
 });
 
+aggiornaListaBar();
 render();
 </script>
 </body>
