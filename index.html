@@ -34,7 +34,7 @@
 <!-- 2 · DOVE CERCARE -->
 <section class="card" id="s2">
   <h2><span class="num">2</span><span>Dove cercare</span></h2>
-  <p class="lead-in">Scegli un comune della zona (province di Bari, BAT e Foggia fino a San Severo) e quanti km intorno.</p>
+  <p class="lead-in">Scegli un comune della zona (province di Bari, BAT e Foggia fino a San Severo) e quanti km intorno. Se non scrivi nessun comune, escono comunque le liste per tutta la zona.</p>
   <div class="row">
     <div class="field-comune"><label>Dove vuoi cercare<input id="comune" placeholder="es. Trani, Bari, Foggia" autocomplete="off"></label><div id="sugg"></div></div>
     <label>Entro quanti km<input id="radius" type="number" value="10" min="1" max="30" style="width:110px"></label>
@@ -162,6 +162,8 @@ function loadTile(key){
     document.head.appendChild(sc);
   });
 }
+// senza comune si cerca su tutta la zona (tutte le tessere)
+async function tutteTessere(){ return (await Promise.all(META.tiles.map(loadTile))).flat(); }
 async function tessereIntorno(lat,lon,R){
   const T=META.tile, dLat=R/111000, dLon=R/(111000*Math.cos(lat*Math.PI/180)), have=new Set(META.tiles), keys=[];
   for(let ix=Math.floor((lon-dLon)/T); ix<=Math.floor((lon+dLon)/T); ix++)
@@ -233,23 +235,24 @@ $('go').onclick = async ()=>{
   const scritto=$('comune').value.trim();
   let sc=(selComune && $('comune').value===comuneLabel(selComune)) ? selComune : (suggest(scritto)[0]||null);
   if(!sc && !scritto && cfg.sede) sc=centroComune(cfg.sede);
-  if(!sc) return stop(scritto ? 'Non trovo «'+scritto.slice(0,40)+'» nella zona. La zona è Bari, BAT e Foggia fino a San Severo: scegli dall\'elenco che compare.' : 'Scrivi il nome di un comune (per esempio Trani), scegli dall\'elenco e premi «Trova le attività».', true);
+  const tuttaZona = !sc && !scritto;   // niente comune: escono comunque le liste, per tutta la zona
+  if(!sc && !tuttaZona) return stop(scritto ? 'Non trovo «'+scritto.slice(0,40)+'» nella zona. La zona è Bari, BAT e Foggia fino a San Severo: scegli dall\'elenco che compare.' : 'Scrivi il nome di un comune (per esempio Trani), scegli dall\'elenco e premi «Trova le attività».', true);
   if(!sel.length) return stop('Scegli almeno un tipo di attività.');
   const R=Math.min(30,Math.max(1,+$('radius').value||10))*1000;
   $('go').disabled=true; CERCATO=true; MOSTRA=30; leads={}; render();
   try{
-    if(!selComune) pickComune(sc);
-    const g={lat:sc[3], lon:sc[4], name:sc[0]};
-    $('status').textContent='Cerco le attività intorno a '+g.name+'...';
-    const recs=await tessereIntorno(g.lat,g.lon,R);
+    if(!selComune && !tuttaZona) pickComune(sc);
+    const g=tuttaZona ? {lat:0, lon:0, name:'tutta la zona'} : {lat:sc[3], lon:sc[4], name:sc[0]};
+    $('status').textContent=tuttaZona?'Cerco le attività in tutta la zona...':'Cerco le attività intorno a '+g.name+'...';
+    const recs=tuttaZona ? await tutteTessere() : await tessereIntorno(g.lat,g.lon,R);
     let tot=0;
     for(const o of recs){
       const type=T2K[o[2]]; if(!type||!sel.includes(type)) continue;
-      if(dist(g.lat,g.lon,o[9],o[10])*1000>R) continue;
+      if(!tuttaZona && dist(g.lat,g.lon,o[9],o[10])*1000>R) continue;
       const id='o'+o[0];
       leads[id]={id, nome:String(o[1]||'').slice(0,120), type, cat:o[3]||'', addr:String(o[8]||'').slice(0,200), comune:o[11]||'',
         soc:urlSicuro(o[7]), phone:telSicuro(o[4]), email:mailSicura(o[6]), web:urlSicuro(o[5]),
-        lat:o[9], lon:o[10], km:Math.round(dist(g.lat,g.lon,o[9],o[10])*10)/10,
+        lat:o[9], lon:o[10], km:tuttaZona?null:Math.round(dist(g.lat,g.lon,o[9],o[10])*10)/10,
         stato:o[12]||'n', aff:o[13]==null?null:+o[13], cel:o[14]==='m'&&telSicuro(o[4])?[phoneDigits(telSicuro(o[4]))]:[]};
       tot++;
     }
@@ -299,7 +302,7 @@ $('go').onclick = async ()=>{
       let fast=0, forni=0; Object.values(leads).forEach(l=>{ if(fastFood(l)){ delete leads[l.id]; fast++; } else if(fornoPuro(l)){ delete leads[l.id]; forni++; } });
       tot-=fast+forni; TOLTI_FAST=fast; TOLTI_FORNI=forni;
     }
-    $('status').textContent = tot ? `Ho trovato ${tot} attività entro ${R/1000} km da ${g.name}.`+(()=>{ const t=[SENZA_CONTATTI?SENZA_CONTATTI+' senza telefono né email':'', TOLTI_FAST?TOLTI_FAST+' fast food, kebab e street food':'', TOLTI_FORNI?TOLTI_FORNI+' panifici e tarallifici':''].filter(Boolean); return t.length?' Ne ho tolte '+t.join(', ')+'.':''; })()
+    $('status').textContent = tot ? (tuttaZona?`Ho trovato ${tot} attività in tutta la zona (Bari, BAT e Foggia fino a San Severo).`:`Ho trovato ${tot} attività entro ${R/1000} km da ${g.name}.`)+(()=>{ const t=[SENZA_CONTATTI?SENZA_CONTATTI+' senza telefono né email':'', TOLTI_FAST?TOLTI_FAST+' fast food, kebab e street food':'', TOLTI_FORNI?TOLTI_FORNI+' panifici e tarallifici':''].filter(Boolean); return t.length?' Ne ho tolte '+t.join(', ')+'.':''; })()
                                   : 'Nessuna attività trovata: prova ad aumentare i km o a scegliere altri tipi.';
     emptyMsg='Nessuna attività entro '+(R/1000)+' km da '+g.name+' con i tipi scelti. Aumenta i km (massimo 30) o scegli più tipi.';
     autoGiro++; $('autositi').textContent=''; progres(0,0); AUTO_PRONTO=!!tot;
@@ -463,9 +466,9 @@ function filtered(){
       && (!dieci||l.type!=='azienda'||leadScore(l).dieci) && passaLista(l))
     .sort((a,b)=>{
       const sa=leadScore(a).lead, sb=leadScore(b).lead;
-      if(ord==='canale') return canale(a)-canale(b) || sb-sa || a.km-b.km;
-      if(ord==='prob') return sb-sa || canale(a)-canale(b) || a.km-b.km;
-      return TYPES[a.type].rango-TYPES[b.type].rango || sb-sa || canale(a)-canale(b) || a.km-b.km;
+      if(ord==='canale') return canale(a)-canale(b) || sb-sa || (a.km||0)-(b.km||0);
+      if(ord==='prob') return sb-sa || canale(a)-canale(b) || (a.km||0)-(b.km||0);
+      return TYPES[a.type].rango-TYPES[b.type].rango || sb-sa || canale(a)-canale(b) || (a.km||0)-(b.km||0);
     });
 }
 function card(l){
@@ -483,7 +486,7 @@ function card(l){
     <div class="score ${ls.classe}" title="Punteggio da 0 a 100: da chi partire. È una stima, non una garanzia">${ls.lead}</div>
     <div>
       <div class="name">${esc(l.nome)}${badge}</div>
-      <div class="meta">${esc(TYPES[l.type].label)}${l.cat?' <span class="small">('+esc(l.cat)+')</span>':''} · ${l.km} km dal comune cercato${l.addr?' · '+esc(l.addr):''}</div>
+      <div class="meta">${esc(TYPES[l.type].label)}${l.cat?' <span class="small">('+esc(l.cat)+')</span>':''} · ${l.km!=null?l.km+' km dal comune cercato · ':''}${esc(l.comune||'')}${l.addr?' · '+esc(l.addr):''}</div>
       ${(l.anche||[]).length?`<div class="small">Compare anche come: ${esc(l.anche.slice(0,3).join(', '))}${l.anche.length>3?' e altri '+(l.anche.length-3):''}</div>`:''}
       <div class="small">${l.stato==='a'?'Risulta attiva nei dati del registro imprese.':'Stato al registro non noto'+(l.aff!=null?' · affidabilità dei dati '+l.aff+'/100':'')+'.'}</div>
       <div class="proponi small">${esc(cfg.frasi[l.type]||'')}</div>
