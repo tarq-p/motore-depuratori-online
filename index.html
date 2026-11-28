@@ -45,7 +45,7 @@
     <div class="small" style="margin-top:8px"><button type="button" class="lnk" id="tipiTutti">Seleziona tutti</button> · <button type="button" class="lnk" id="tipiNessuno">Nessuno</button></div>
   </details>
   <div id="status"></div>
-  <div id="barra" role="progressbar" aria-valuemin="0" aria-valuemax="100" style="display:none"><div id="barraf"></div><span id="barrat"></span></div>
+  <div id="progresso" role="progressbar" aria-valuemin="0" aria-valuemax="100" style="display:none"><div id="progressof"></div><span id="progressot"></span></div>
   <div id="autositi" class="small" style="margin-top:4px"></div><div class="prog" id="autoprog"><i></i></div>
   <div id="datawarn"></div>
 
@@ -172,8 +172,8 @@ function loadTile(key){
   });
 }
 // senza comune si cerca su tutta la zona (tutte le tessere)
-function barra(f){ const b=$('barra'); if(f==null){ b.style.display='none'; return; } const p=Math.max(0,Math.min(100,Math.round(f*100))); b.style.display='block'; $('barraf').style.width=p+'%'; $('barrat').textContent=p+'%'; b.setAttribute('aria-valuenow',p); }
-async function caricaConBarra(keys){ let fatte=0; barra(0); const r=await Promise.all(keys.map(async k=>{ const x=await loadTile(k); fatte++; barra(fatte/(keys.length||1)); return x; })); return r.flat(); }
+function progr(f){ const b=$('progresso'); if(f==null){ b.style.display='none'; return; } const p=Math.max(0,Math.min(100,Math.round(f*100))); b.style.display='block'; $('progressof').style.width=p+'%'; $('progressot').textContent=p+'%'; b.setAttribute('aria-valuenow',p); }
+async function caricaConBarra(keys){ let fatte=0; progr(0); const r=await Promise.all(keys.map(async k=>{ const x=await loadTile(k); fatte++; progr(fatte/(keys.length||1)); return x; })); return r.flat(); }
 async function tutteTessere(){ return caricaConBarra(META.tiles); }
 async function tessereIntorno(lat,lon,R){
   const T=META.tile, dLat=R/111000, dLon=R/(111000*Math.cos(lat*Math.PI/180)), have=new Set(META.tiles), keys=[];
@@ -256,7 +256,7 @@ $('go').onclick = async ()=>{
     const g=tuttaZona ? {lat:0, lon:0, name:'tutta la zona'} : {lat:sc[3], lon:sc[4], name:sc[0]};
     $('status').textContent=tuttaZona?'Cerco le attività in tutta la zona...':'Cerco le attività intorno a '+g.name+'...';
     const recs=tuttaZona ? await tutteTessere() : await tessereIntorno(g.lat,g.lon,R);
-    $('status').textContent='Metto in ordine i risultati...'; barra(1);
+    $('status').textContent='Metto in ordine i risultati...'; progr(1);
     let tot=0;
     for(const o of recs){
       const type=T2K[o[2]]; if(!type||!sel.includes(type)) continue;
@@ -321,7 +321,7 @@ $('go').onclick = async ()=>{
     render();
     if(tot){ $('risultati').scrollIntoView({behavior:'smooth',block:'start'}); setTimeout(leggiSitiPrimi,300); }
   }catch(e){ $('status').textContent='Qualcosa non ha funzionato: '+e.message+'.'; render(); }
-  barra(null); $('go').disabled=false;
+  progr(null); $('go').disabled=false;
 };
 
 // ---- contatti

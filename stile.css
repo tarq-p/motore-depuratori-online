@@ -192,3 +192,7 @@ a.lnk:hover{color:var(--wine)}
 .pills{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
 .pills button{min-height:40px;padding:8px 16px;border:1.5px solid var(--line);border-radius:999px;background:var(--card);color:inherit;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
 .pills button[aria-pressed="true"]{border-color:var(--wine);background:var(--wine-soft);color:var(--wine2)}
+
+#progresso{position:relative;height:20px;margin-top:10px;background:#e5e0d8;border-radius:10px;overflow:hidden}
+#progressof{height:100%;width:0;background:var(--wine,#7a1f3d);border-radius:10px;transition:width .25s}
+#progressot{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#222;text-shadow:0 0 3px #fff,0 0 3px #fff}
