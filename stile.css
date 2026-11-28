@@ -184,3 +184,11 @@ a.lnk:hover{color:var(--wine)}
 .lead.st-da{border-left:5px solid #b98a3e}.lead.st-co{border-left:5px solid #5b6b7c}.lead.st-tr{border-left:5px solid #1f8a5a}.lead.st-cl{border-left:5px solid #0b5fa5}.lead.st-no{border-left:5px solid #b4412b;opacity:.7}
 .lavoro{margin-top:8px}.lavoro select{padding:6px 8px;font-size:13px}
 .notatxt{width:100%;min-height:58px;margin-top:6px;font-size:13px}
+
+/* tipi in un riquadro chiuso e pillole rapide */
+[hidden]{display:none!important}
+.tipibox{margin-top:14px;border:1px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--soft)}
+.tipibox summary{cursor:pointer;font-weight:600;font-size:14px;min-height:28px;display:flex;align-items:center}
+.pills{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.pills button{min-height:40px;padding:8px 16px;border:1.5px solid var(--line);border-radius:999px;background:var(--card);color:inherit;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.pills button[aria-pressed="true"]{border-color:var(--wine);background:var(--wine-soft);color:var(--wine2)}

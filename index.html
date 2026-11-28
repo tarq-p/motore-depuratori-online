@@ -40,8 +40,12 @@
     <label>Entro quanti km<input id="radius" type="number" value="10" min="1" max="30" style="width:110px"></label>
     <button id="go" class="big">Trova le attività</button>
   </div>
-  <div class="chips" id="types" style="margin-top:16px"></div>
+  <details id="tipiBox" class="tipibox"><summary id="tipiSum">Tipi di attività</summary>
+    <div class="chips" id="types" style="margin-top:10px"></div>
+    <div class="small" style="margin-top:8px"><button type="button" class="lnk" id="tipiTutti">Seleziona tutti</button> · <button type="button" class="lnk" id="tipiNessuno">Nessuno</button></div>
+  </details>
   <div id="status"></div>
+  <div id="barra" role="progressbar" aria-valuemin="0" aria-valuemax="100" style="display:none"><div id="barraf"></div><span id="barrat"></span></div>
   <div id="autositi" class="small" style="margin-top:4px"></div><div class="prog" id="autoprog"><i></i></div>
   <div id="datawarn"></div>
 
@@ -50,6 +54,11 @@
   <div id="listabar" class="listabar"><span><b>La mia lista</b> <span id="listacount">0</span> <span class="novita">Novità</span></span>
     <button class="ghost" id="listamostra" type="button">Mostra solo la lista</button>
     <button class="ghost" id="listavuota" type="button">Svuota</button></div>
+  <div class="pills" id="pills" role="group" aria-label="Quali mostrare">
+    <button type="button" data-pill="">Tutte</button>
+    <button type="button" data-pill="nuovo">Da lavorare</button>
+    <button type="button" data-pill="lista">Nella mia lista</button>
+  </div>
   <div class="bar" id="barra">
     <div class="l"><div id="count"></div></div>
     <button class="ghost" id="bfiltra" aria-expanded="false" aria-controls="filtri" style="display:inline-flex;gap:6px;align-items:center"><svg class="ic" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Filtra</button>
@@ -57,7 +66,7 @@
   <div id="nascosti" class="small" style="display:none;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px"><span id="nasctxt"></span><label style="flex-direction:row;font-weight:600;font-size:13px;gap:6px;align-items:center"><input type="checkbox" id="fnasc"> mostrali</label></div>
   <div id="filtri" hidden>
     <div class="filters">
-      <label>Stato nella mia lista<select id="fstato"><option value="">Tutti</option><option value="nuovo">Senza stato (da lavorare)</option><option value="lista">Solo quelli nella mia lista</option><option value="da">Da contattare</option><option value="co">Contattato</option><option value="tr">In trattativa</option><option value="cl">Già cliente</option><option value="no">Non interessa</option></select></label>
+      <label>Stato nella mia lista <span class="novita">Novità</span><select id="fstato"><option value="">Tutti</option><option value="nuovo">Senza stato (da lavorare)</option><option value="lista">Solo quelli nella mia lista</option><option value="da">Da contattare</option><option value="co">Contattato</option><option value="tr">In trattativa</option><option value="cl">Già cliente</option><option value="no">Non interessa</option></select></label>
       <label>Cerca nel nome<input id="q" placeholder="nome o via"></label>
       <label>Tipo di attività<select id="ftype"></select></label>
       <label>Come contattarli<select id="fcontact"><option value="">Tutti (WhatsApp, email o telefono)</option><option value="0">Solo con WhatsApp</option><option value="1">Con WhatsApp o email</option></select></label>
@@ -163,12 +172,14 @@ function loadTile(key){
   });
 }
 // senza comune si cerca su tutta la zona (tutte le tessere)
-async function tutteTessere(){ return (await Promise.all(META.tiles.map(loadTile))).flat(); }
+function barra(f){ const b=$('barra'); if(f==null){ b.style.display='none'; return; } const p=Math.max(0,Math.min(100,Math.round(f*100))); b.style.display='block'; $('barraf').style.width=p+'%'; $('barrat').textContent=p+'%'; b.setAttribute('aria-valuenow',p); }
+async function caricaConBarra(keys){ let fatte=0; barra(0); const r=await Promise.all(keys.map(async k=>{ const x=await loadTile(k); fatte++; barra(fatte/(keys.length||1)); return x; })); return r.flat(); }
+async function tutteTessere(){ return caricaConBarra(META.tiles); }
 async function tessereIntorno(lat,lon,R){
   const T=META.tile, dLat=R/111000, dLon=R/(111000*Math.cos(lat*Math.PI/180)), have=new Set(META.tiles), keys=[];
   for(let ix=Math.floor((lon-dLon)/T); ix<=Math.floor((lon+dLon)/T); ix++)
     for(let iy=Math.floor((lat-dLat)/T); iy<=Math.floor((lat+dLat)/T); iy++){ const k=ix+'_'+iy; if(have.has(k)) keys.push(k); }
-  return (await Promise.all(keys.map(loadTile))).flat();
+  return caricaConBarra(keys);
 }
 
 // ---- impostazioni
@@ -245,6 +256,7 @@ $('go').onclick = async ()=>{
     const g=tuttaZona ? {lat:0, lon:0, name:'tutta la zona'} : {lat:sc[3], lon:sc[4], name:sc[0]};
     $('status').textContent=tuttaZona?'Cerco le attività in tutta la zona...':'Cerco le attività intorno a '+g.name+'...';
     const recs=tuttaZona ? await tutteTessere() : await tessereIntorno(g.lat,g.lon,R);
+    $('status').textContent='Metto in ordine i risultati...'; barra(1);
     let tot=0;
     for(const o of recs){
       const type=T2K[o[2]]; if(!type||!sel.includes(type)) continue;
@@ -309,7 +321,7 @@ $('go').onclick = async ()=>{
     render();
     if(tot){ $('risultati').scrollIntoView({behavior:'smooth',block:'start'}); setTimeout(leggiSitiPrimi,300); }
   }catch(e){ $('status').textContent='Qualcosa non ha funzionato: '+e.message+'.'; render(); }
-  $('go').disabled=false;
+  barra(null); $('go').disabled=false;
 };
 
 // ---- contatti
@@ -448,6 +460,13 @@ function nascosto(l){ if(pocoAffidabile(l)) return 'dati'; return ''; }
 const STATI = {da:'Da contattare', co:'Contattato', tr:'In trattativa', cl:'Già cliente', no:'Non interessa'};
 let lista = (()=>{ const v=load('depuratori_lista',{}), o={}; if(v&&typeof v==='object'&&!Array.isArray(v)) for(const [k,x] of Object.entries(v)) if(x&&typeof x==='object'&&Object.prototype.hasOwnProperty.call(STATI,x.s)) o[k]={s:x.s, n:String(x.n||'').slice(0,600), t:String(x.t||'').slice(0,10)}; return o; })();
 let SOLO_LISTA=false;
+function filtroLista(){ return SOLO_LISTA?'lista':$('fstato').value; }
+function sincPills(){ const f=filtroLista(); document.querySelectorAll('#pills button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.pill===(f==='nuovo'||f==='lista'?f:''))));
+  const n=[...document.querySelectorAll('#types input')], on=n.filter(i=>i.checked).length; const sm=$('tipiSum'); if(sm) sm.innerHTML='Tipi di attività: <b>'+(on===n.length?'tutti ('+on+')':on+' su '+n.length)+'</b>'; }
+document.querySelectorAll('#pills button').forEach(b=>b.addEventListener('click',()=>{ SOLO_LISTA=false; $('fstato').value=b.dataset.pill; MOSTRA=30; aggiornaListaBar(); render(); }));
+$('tipiBox').addEventListener('change',sincPills);
+$('tipiTutti').onclick=()=>{ document.querySelectorAll('#types input').forEach(i=>i.checked=true); sincPills(); };
+$('tipiNessuno').onclick=()=>{ document.querySelectorAll('#types input').forEach(i=>i.checked=false); sincPills(); };
 const salvaLista = () => save('depuratori_lista', lista);
 function impostaStato(id, stato){
   if(!stato) delete lista[id]; else lista[id]={...(lista[id]||{n:''}), s:stato, t:new Date().toISOString().slice(0,10)};
@@ -515,7 +534,7 @@ function renderSampleMsgs(){
 document.addEventListener('click',async e=>{ const b=e.target.closest('[data-copymsg]'); if(!b) return;
   try{ await navigator.clipboard.writeText($('anamsg')._msgs[+b.dataset.copymsg]); b.textContent='Copiato'; }catch(err){ b.textContent='Copia a mano dal riquadro'; }
   setTimeout(()=>b.textContent='Copia il messaggio',2500); });
-function render(){
+function render(){ sincPills();
     renderSampleMsgs();
   let nCh=0; Object.values(leads).forEach(l=>{ if(nascosto(l)==='dati') nCh++; });
   { const parti=[];
