@@ -16,7 +16,7 @@
 ⚠️ Il database è in scadenza — tempo rimasto: <span id="scadDbT" style="font-variant-numeric:tabular-nums;background:rgba(0,0,0,.25);padding:2px 8px;border-radius:6px"></span>
 </div>
 <script>
-(function(){var fine=new Date(2026,11,26,23,59,59).getTime();var el=document.getElementById('scadDbT');
+(function(){var fine=new Date(2027,0,10,23,59,59).getTime();var el=document.getElementById('scadDbT');
 function p(n){return String(n).padStart(2,'0')}
 function t(){var d=fine-Date.now();if(d<=0){el.textContent='scaduto';return}
 var g=Math.floor(d/864e5),h=Math.floor(d%864e5/36e5),m=Math.floor(d%36e5/6e4),s=Math.floor(d%6e4/1e3);
